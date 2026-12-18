@@ -40,6 +40,7 @@ describe('metrics', () => {
       row({ gameId: 'c', startUtc: 3, kills: 5, deaths: 5, assists: 0, championDamage: 100, durationSeconds: null, resultState: 'unknown', itemIds: [] })
     ], { startUtc: 0, endUtc: 10, timeZone: 'UTC' })
     expect(metrics.aggregateKda.value).toBe(2.5)
+    expect(metrics.aggregateKda.totals).toEqual({ kills: 15, assists: 10 })
     expect(metrics.aggregateKda.perfect).toBe(false)
     expect(metrics.damagePerMin.value).toBe(600)
     expect(metrics.damagePerMin.eligibleN).toBe(2)
@@ -64,8 +65,8 @@ describe('metrics', () => {
     const recorded = ['aug-blade', 'aug-shield', 'aug-shield', 'aug-tempo']
     const metrics = computeMetrics([
       row({ gameId: '1', startUtc: 1, augmentIds: ['aug-prism', 'aug-prism'] }),
-      row({ gameId: '2', startUtc: 2, augmentIds: ['aug-prism'] }),
-      row({ gameId: '3', startUtc: 3, augmentIds: ['aug-prism'] }),
+      row({ gameId: '2', startUtc: 2, augmentIds: ['aug-prism'], resultState: 'loss' }),
+      row({ gameId: '3', startUtc: 3, augmentIds: ['aug-prism'], resultState: 'remake' }),
       ...recorded.map((augmentId, index) => row({ gameId: `r${index}`, startUtc: 4 + index, augmentIds: [augmentId] })),
       row({ gameId: 'none', startUtc: 8, augmentStatus: 'explicitNone', augmentIds: [] }),
       ...[9, 10, 11, 12].map((startUtc) => row({ gameId: `u${startUtc}`, startUtc, augmentStatus: 'unavailable', augmentIds: [] })),
@@ -75,6 +76,7 @@ describe('metrics', () => {
     const prism = metrics.augments.rows.find((item) => item.augmentId === 'aug-prism')
     expect(metrics.games.value).toBe(12)
     expect(prism?.count).toBe(3)
+    expect(prism?.winRate).toBe(50)
     expect(prism?.percent).toBe(37.5)
     expect(metrics.augments.recordedMatches).toBe(8)
     expect(metrics.augments.totalMatches).toBe(12)

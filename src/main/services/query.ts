@@ -4,6 +4,7 @@ import { presentDashboard, resultLabel, formatDuration, kdaLabel, buildExportSna
 import type { RangeInput } from '@shared/schemas'
 import { buildPosterFacts, readStoredGame, type PosterFacts } from '@shared/match-facts'
 import { computeMetrics } from '@shared/metrics'
+import { isFinalEquipmentItem } from '@shared/final-items'
 import { t } from '@shared/i18n'
 import type { MetricRow } from '@shared/types'
 import { resolvePreset } from '@shared/time'
@@ -142,7 +143,7 @@ function posterFor(db: WrappedDatabase, rows: MetricRow[], input: RangeInput): P
     if (row.modeClass !== 'mayhem' || row.quarantined || row.ingestStatus !== 'complete') return false
     if (input.championId != null && row.championId !== input.championId) return false
     if (input.augmentId != null && !row.augmentIds.includes(input.augmentId)) return false
-    if (input.itemId != null && !row.itemIds.some((itemId) => itemId !== 0 && itemId === input.itemId)) return false
+    if (input.itemId != null && !row.itemIds.some((itemId) => isFinalEquipmentItem(itemId) && itemId === input.itemId)) return false
     return true
   })
   return buildPosterFacts(visible.map((row) => readStoredGame({
@@ -155,6 +156,8 @@ function posterFor(db: WrappedDatabase, rows: MetricRow[], input: RangeInput): P
     championDamage: row.championDamage,
     durationSeconds: row.durationSeconds,
     selfParticipantId: row.selfParticipantId,
+    itemIds: row.itemIds.filter(isFinalEquipmentItem),
+    augmentIds: row.augmentStatus === 'recorded' ? row.augmentIds : [],
     raw: parseRaw(db.rawPayload(row.platformId, row.gameId))
   })), input.locale, t(input.locale, 'perfect'), input.timeZone)
 }

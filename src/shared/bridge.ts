@@ -39,6 +39,8 @@ export interface SyncView {
   committed: number
   skipped: number
   failed: number
+  detailsQueued?: number
+  detailsProcessed?: number
   accountId: string
 }
 
@@ -58,6 +60,7 @@ export interface AssetStatus {
 
 export interface IconFace {
   name: string
+  title?: string
   portrait: string | null
   splash: string | null
   tags: string[]
@@ -70,10 +73,11 @@ export interface IconTile {
 }
 
 export interface IconCatalog {
+  versionCheckDue?: boolean
   profileIcons?: Record<string, string | null>
   champions: Record<string, IconFace>
   items: Record<string, IconTile>
-  augments: Record<string, IconTile>
+  augments: Record<string, IconTile & { colored?: boolean }>
 }
 
 export interface AramApi {
@@ -96,7 +100,7 @@ export interface AramApi {
   getSettings: () => Promise<ApiResult<Bootstrap>>
   updateSettings: (input: unknown) => Promise<ApiResult<Bootstrap>>
   deleteAccount: (input: unknown) => Promise<ApiResult<Bootstrap>>
-  chooseLeagueFolder: () => Promise<ApiResult<{ leagueDir: string | null }>>
+  chooseLeagueFolder?: () => Promise<ApiResult<{ leagueDir: string | null }>>
   openLocation: (kind: 'data' | 'logs') => Promise<ApiResult<{ opened: boolean }>>
   onSyncProgress: (callback: (progress: SyncView) => void) => () => void
 }

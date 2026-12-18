@@ -27,8 +27,9 @@ export interface WebHost {
   close(): Promise<void>
 }
 
-export async function createHost(): Promise<WebHost> {
-  const runtime = await AppRuntime.open()
+export async function createHost(runtime?: AppRuntime, chooseFolder?: () => Promise<string | null>): Promise<WebHost> {
+  runtime ??= await AppRuntime.open()
+  const active = runtime
   const events: ProgressEvent[] = []
   let seq = 0
   runtime.onProgress((progress) => {
@@ -38,28 +39,33 @@ export async function createHost(): Promise<WebHost> {
   })
   const boot = runtime.bootstrap()
   if (boot.mode === 'real' && !boot.offline && !boot.schemaBlocked && boot.discovery.state === 'found') {
-    const start = boot.activeAccountId
-      ? runtime.startSync(boot.activeAccountId, 'launch')
-      : runtime.connectAndSync()
-    void start.catch(() => undefined)
+    void runtime.connectAndSync().catch(() => undefined)
   }
 
   return {
-    handle: (req, res) => route(runtime, events, req, res),
-    close: () => runtime.shutdown()
+    handle: (req, res) => route(active, events, req, res, chooseFolder),
+    close: () => active.shutdown()
   }
 }
 
-async function route(runtime: AppRuntime, events: ProgressEvent[], req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+async function route(runtime: AppRuntime, events: ProgressEvent[], req: IncomingMessage, res: ServerResponse, chooseFolder?: () => Promise<string | null>): Promise<boolean> {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   if (url.pathname.startsWith('/assets/')) {
-    serveAsset(runtime, url, res)
+    serveAsset(runtime, url, req, res)
     return true
   }
   if (!url.pathname.startsWith('/api/')) return false
+  const readOnly = ['/api/bootstrap', '/api/events', '/api/assets'].includes(url.pathname)
+  if (req.method !== (readOnly ? 'GET' : 'POST') ||
+      (!readOnly && req.headers['content-type'] !== 'application/json')) {
+    send(res, 405, failure(Object.assign(new Error('method'), { code: 'invalid_input' })))
+    return true
+  }
   try {
     const body = req.method === 'GET' ? {} : await readBody(req)
-    const data = await dispatch(runtime, events, url, body)
+    const data = url.pathname === '/api/league-folder' && chooseFolder
+      ? { leagueDir: await chooseFolder() }
+      : await dispatch(runtime, events, url, body)
     send(res, 200, { ok: true, data })
   } catch (error) {
     send(res, 400, failure(error))
@@ -154,7 +160,7 @@ function rewriteCatalog(catalog: IconCatalog): IconCatalog {
   for (const [id, tile] of Object.entries(catalog.items)) items[id] = { ...tile, icon: localAsset(tile.icon) }
   for (const [id, tile] of Object.entries(catalog.augments)) augments[id] = { ...tile, icon: localAsset(tile.icon) }
   const profileIcons = catalog.profileIcons ? Object.fromEntries(Object.entries(catalog.profileIcons).map(([id, url]) => [id, localAsset(url)])) : undefined
-  return { champions, items, augments, profileIcons }
+  return { champions, items, augments, profileIcons, versionCheckDue: catalog.versionCheckDue }
 }
 
 function localAsset(value: string | null): string | null {
@@ -165,7 +171,7 @@ function localAsset(value: string | null): string | null {
   return `/assets/${rest}`
 }
 
-function serveAsset(runtime: AppRuntime, url: URL, res: ServerResponse): void {
+function serveAsset(runtime: AppRuntime, url: URL, req: IncomingMessage, res: ServerResponse): void {
   let relative = ''
   try {
     relative = decodeURIComponent(url.pathname.slice('/assets/'.length))
@@ -177,7 +183,7 @@ function serveAsset(runtime: AppRuntime, url: URL, res: ServerResponse): void {
     res.writeHead(403).end()
     return
   }
-  const root = path.resolve(runtime.bootstrap().storagePath, '..', 'assets')
+  const root = path.resolve(runtime.current.paths.assetsDir)
   const full = path.resolve(root, relative)
   const rootLower = root.toLowerCase()
   const fullLower = full.toLowerCase()
@@ -199,7 +205,17 @@ function serveAsset(runtime: AppRuntime, url: URL, res: ServerResponse): void {
     res.writeHead(404).end()
     return
   }
-  res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=86400', 'content-length': bytes.length })
+  const digest = /^([a-f0-9]{64})\.bin$/.exec(path.basename(full))?.[1]
+  const headers: Record<string, string | number> = { 'cache-control': 'private, max-age=86400' }
+  if (digest && type.startsWith('image/')) {
+    headers['cache-control'] = 'private, max-age=31536000, immutable'
+    headers.etag = `"${digest}"`
+    if (req.headers['if-none-match']?.split(',').some(value => ['*', headers.etag, `W/${headers.etag}`].includes(value.trim()))) {
+      res.writeHead(304, headers).end()
+      return
+    }
+  }
+  res.writeHead(200, { ...headers, 'content-type': type, 'content-length': bytes.length })
   res.end(bytes)
 }
 

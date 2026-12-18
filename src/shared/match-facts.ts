@@ -1,6 +1,9 @@
 import { buildRecapExtras, type RecapFactCard, type AramChallengeCard, type PING_FIELDS } from './recap-extras'
 import { asIdString } from './ids'
 import type { Locale } from './types'
+import { buildStoryFacts, type StoryFacts } from './story-facts'
+import { readGamePatch } from './story-late'
+import { ARCHMAGE_AUGMENT, classifyStoryBuild, storyBuildChampion, TERRAIN_AUGMENT, type StoryBuildAppearance } from './story-builds'
 
 export const POSTER_CARD_KEYS = [
   'mostKills',
@@ -36,6 +39,7 @@ export interface PlayedWithRow {
   profileIconId: number | null
   games: number
   wins: number
+  losses: number
 }
 
 export const CHALLENGE_KEYS = [
@@ -70,6 +74,7 @@ export interface PosterFacts {
   aramChallenges?: AramChallengeCard[]
   summary?: { totalDamage: number | null; takedowns: number | null; killParticipation: number | null; penta: number | null; quadra: number | null; triple: number | null; winsFewerKills: number | null; lossesMoreKills: number | null; winStreak: number; lossStreak: number }
   flashSlot?: 1 | 2 | null
+  story?: StoryFacts
 }
 
 export interface StoredGameInput {
@@ -83,9 +88,11 @@ export interface StoredGameInput {
   durationSeconds: number | null
   selfParticipantId: string | null
   raw: unknown
+  itemIds?: number[]
+  augmentIds?: string[]
 }
 
-interface GameView {
+export interface GameView {
   startUtc: number | null
   teamDamage: number | null
   teamKills: number | null
@@ -107,11 +114,43 @@ interface GameView {
   tripleKills: number | null
   firstTowerKill: boolean | null
   turretKills: number | null
+  rivals: number[]
+  lobbyDamageMax: number | null
+  otherPlayerKeys: string[]
+  builds: StoryBuildAppearance[]
+  itemIds: number[]
+  augmentIds: string[]
+  patch: string | null
 }
 
 export function readStoredGame(input: StoredGameInput): GameView {
   const self = findSelf(input.raw, input.selfParticipantId)
   const stats = self ? statsOf(self) : null
+  const participants = self ? participantsOf(input.raw) : []
+  const lobbyDamage = participants.map((participant) => readNumber(statsOf(participant), 'totalDamageDealtToChampions'))
+  const teamId = integerOrNull(self?.teamId)
+  const builds = participants.flatMap((participant): StoryBuildAppearance[] => {
+    const champion = storyBuildChampion(integerOrNull(participant.championId))
+    if (!champion) return []
+    const team = integerOrNull(participant.teamId)
+    if (participant !== self && (team == null || teamId == null)) return []
+    const stats = statsOf(participant)
+    const items = Array.from({ length: 7 }, (_, slot) => integerOrNull(stats?.[`item${slot}`]))
+    const augments = Array.from({ length: 6 }, (_, slot) => integerOrNull(stats?.[`playerAugment${slot + 1}`]))
+    const hasAugment = (id: number) => augments.includes(id) ? true : augments.every((slot) => slot != null && slot >= 0) ? false : null
+    return [{
+      champion,
+      side: participant === self ? 'self' : team === teamId ? 'ally' : 'enemy',
+      ap: classifyStoryBuild(champion, items),
+      terrain: hasAugment(TERRAIN_AUGMENT),
+      archmage: hasAugment(ARCHMAGE_AUGMENT)
+    }]
+  })
+  const rivals = participants.flatMap((participant) => {
+    const team = integerOrNull(participant.teamId)
+    const champion = integerOrNull(participant.championId)
+    return teamId != null && team != null && team !== teamId && champion != null && champion > 0 ? [champion] : []
+  })
   return {
     startUtc: input.startUtc ?? null,
     teamDamage: self ? teamTotal(input.raw, self, 'totalDamageDealtToChampions') : null,
@@ -133,7 +172,14 @@ export function readStoredGame(input: StoredGameInput): GameView {
     quadraKills: readNumber(stats, 'quadraKills'),
     tripleKills: readNumber(stats, 'tripleKills'),
     firstTowerKill: readBool(stats, 'firstTowerKill'),
-    turretKills: readNumber(stats, 'turretKills')
+    turretKills: readNumber(stats, 'turretKills'),
+    rivals,
+    lobbyDamageMax: lobbyDamage.length === 10 && lobbyDamage.every((damage) => damage != null) ? Math.max(...lobbyDamage) : null,
+    otherPlayerKeys: self ? [...playerNames(input.raw)].filter(([id]) => id !== input.selfParticipantId).map(([, player]) => player.playerKey) : [],
+    builds,
+    itemIds: input.itemIds ?? [],
+    augmentIds: input.augmentIds ?? [],
+    patch: readGamePatch(input.raw)
   }
 }
 
@@ -152,7 +198,7 @@ export function buildPosterFacts(games: GameView[], locale: Locale, perfectLabel
   for (const game of games) { if (game.championId == null) continue; const row = championExtras[game.championId] ?? { penta: null, quadra: null, triple: null }; for (const [key, value] of [['penta', game.pentaKills], ['quadra', game.quadraKills], ['triple', game.tripleKills]] as const) { if (value != null) row[key] = (row[key] ?? 0) + value }; championExtras[game.championId] = row }
   const d = games.filter(g => g.flashSlot === 1).length; const f = games.filter(g => g.flashSlot === 2).length
   const teammates = playedWith(games)
-  return { ...buildRecapExtras(games, locale, timeZone), summary: summaryOf(games), cards, playedWith: teammates.slice(0,8), playedWithPlayerCount: teammates.length, challenges: challengesOf(games), championExtras, flashSlot: d + f === 0 ? null : d >= f ? 1 : 2 }
+  return { ...buildRecapExtras(games, locale, timeZone), summary: summaryOf(games), cards, playedWith: teammates.slice(0,8), playedWithPlayerCount: teammates.length, challenges: challengesOf(games), championExtras, flashSlot: d + f === 0 ? null : d >= f ? 1 : 2, story: buildStoryFacts(games, timeZone) }
 }
 
 export function emptyPosterFacts(): PosterFacts {
@@ -199,15 +245,16 @@ function challengeHit(game: GameView, key: ChallengeKey): boolean | null {
 }
 
 function playedWith(games: GameView[]): PlayedWithRow[] {
-  const totals = new Map<string, { playerId: Map<string, number>; championId: Map<number, number>; profileIcons: Map<number, number>; games: number; wins: number }>()
+  const totals = new Map<string, { playerId: Map<string, number>; championId: Map<number, number>; profileIcons: Map<number, number>; games: number; wins: number; losses: number }>()
   for (const game of games) {
     const seen = new Set<string>()
     for (const ally of game.allies) {
       if (seen.has(ally.playerKey)) continue
       seen.add(ally.playerKey)
-      const row = totals.get(ally.playerKey) ?? { playerId: new Map(), championId: new Map(), profileIcons: new Map(), games: 0, wins: 0 }
+      const row = totals.get(ally.playerKey) ?? { playerId: new Map(), championId: new Map(), profileIcons: new Map(), games: 0, wins: 0, losses: 0 }
       row.games += 1
       if (game.resultState === 'win') row.wins += 1
+      if (game.resultState === 'loss') row.losses += 1
       row.playerId.set(ally.playerId, (row.playerId.get(ally.playerId) ?? 0) + 1)
       row.championId.set(ally.championId, (row.championId.get(ally.championId) ?? 0) + 1)
       if (ally.profileIconId != null) row.profileIcons.set(ally.profileIconId, (row.profileIcons.get(ally.profileIconId) ?? 0) + 1)
@@ -220,7 +267,8 @@ function playedWith(games: GameView[]): PlayedWithRow[] {
     championId: mostCommon(row.championId),
     profileIconId: mostCommon(row.profileIcons),
     games: row.games,
-    wins: row.wins
+    wins: row.wins,
+    losses: row.losses
   })).sort((left, right) => right.games - left.games || right.wins - left.wins || left.playerId.localeCompare(right.playerId))
 }
 

@@ -1,15 +1,35 @@
 import { useRef, useState } from 'react'
-import type { Bootstrap, SyncView } from '@shared/bridge'
+import type { Bootstrap } from '@shared/bridge'
 import { saveLeagueDirectory } from './league-settings'
 
-export function LeagueDirectory({ boot, onBoot }: { boot: Bootstrap; onBoot: (boot: Bootstrap) => void }) {
+export function LeagueDirectory({ boot, onBoot, disabled }: { boot: Bootstrap; onBoot: (boot: Bootstrap) => void; disabled?: boolean }) {
   const [directory, setDirectory] = useState(boot.leagueDir ?? '')
   const [busy, setBusy] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [message, setMessage] = useState('')
   const pending = useRef(false)
   const chinese = boot.locale === 'zh-CN'
+  const chooseFolder = window.aram.chooseLeagueFolder
+
+  async function browse() {
+    if (!chooseFolder || pending.current || disabled) return
+    pending.current = true
+    setPicking(true)
+    setMessage('')
+    try {
+      const result = await chooseFolder()
+      if (!result.ok) throw new Error('directory-picker')
+      if (result.data.leagueDir) setDirectory(result.data.leagueDir)
+    } catch {
+      setMessage(chinese ? '无法打开文件夹选择窗口，请手动输入游戏目录。' : 'Could not open the folder picker. Enter the game directory manually.')
+    } finally {
+      pending.current = false
+      setPicking(false)
+    }
+  }
+
   async function save() {
-    if (pending.current) return
+    if (pending.current || disabled) return
     pending.current = true
     setBusy(true)
     setMessage(chinese ? '正在保存并连接客户端…' : 'Saving and connecting to League…')
@@ -37,25 +57,21 @@ export function LeagueDirectory({ boot, onBoot }: { boot: Bootstrap; onBoot: (bo
   }
   return <section className="league-directory">
     <label>{chinese ? '英雄联盟游戏目录' : 'League of Legends directory'}
-      <input type="text" data-testid="league-directory" value={directory} disabled={busy}
+      <input type="text" data-testid="league-directory" value={directory} disabled={busy || picking || disabled}
         placeholder="D:\Riot Games\League of Legends"
         onChange={event => { setDirectory(event.target.value); setMessage('') }}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void save() } }} />
     </label>
     <p className="note">{chinese ? '选择包含 LeagueClient.exe 的目录。打开客户端并登录后，保存即可开始导入。' : 'Enter the folder containing LeagueClient.exe. Open League and sign in, then save to import.'}</p>
-    <button type="button" data-testid="save-league-directory" disabled={busy} aria-busy={busy} onClick={() => void save()}>
-      {busy ? (chinese ? '正在连接…' : 'Connecting…') : (chinese ? '保存并连接' : 'Save and connect')}
-    </button>
+    <div className="actions">
+      {chooseFolder ? <button type="button" className="app-action" disabled={busy || picking || disabled} onClick={() => void browse()}>
+        {chinese ? '选择文件夹' : 'Choose folder'}
+      </button> : null}
+      <button type="button" className="app-action app-action-primary" data-testid="save-league-directory"
+        disabled={busy || picking || disabled} aria-busy={busy} onClick={() => void save()}>
+        {busy ? (chinese ? '正在连接…' : 'Connecting…') : (chinese ? '保存并连接' : 'Save and connect')}
+      </button>
+    </div>
     {message ? <p role="status" data-testid="league-directory-status">{message}</p> : null}
-  </section>
-}
-
-export function ImportProgress({ progress, locale }: { progress: SyncView; locale: Bootstrap['locale'] }) {
-  const chinese = locale === 'zh-CN'
-  return <section className="import-progress" data-testid="import-progress" aria-live="polite">
-    <h2>{chinese ? '正在导入你的对局' : 'Importing your matches'}</h2>
-    <progress aria-label={chinese ? '对局导入进度' : 'Match import progress'} />
-    <p>{chinese ? '已发现' : 'Discovered'} {progress.discovered} · {chinese ? '已保存' : 'Saved'} {progress.committed} · {chinese ? '已跳过' : 'Skipped'} {progress.skipped} · {chinese ? '失败' : 'Failed'} {progress.failed}</p>
-    <button type="button" onClick={() => void window.aram.syncCancel({runId: progress.runId})}>{chinese ? '取消导入' : 'Cancel import'}</button>
   </section>
 }

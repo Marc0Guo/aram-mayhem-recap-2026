@@ -7,7 +7,7 @@ import type { ExportInput, RangeInput, SettingsInput } from '@shared/schemas'
 import { systemTimeZone } from '@shared/time'
 import type { ExportSnapshot } from '@shared/types'
 import { adaptCandidateDetail, adaptCandidateList } from './lcu/adapter'
-import { discoverInstall, readLockfile, windowsPidIsLeague } from './lcu/discover'
+import { DEFAULT_LEAGUE_DIR, discoverInstall, readLockfile, windowsPidIsLeague } from './lcu/discover'
 import { createLiveTransport, type LcuConnection } from './lcu/session'
 import { Logger } from './logger'
 import { layoutFromRoot, resolveRoots, type AppPaths } from './paths'
@@ -166,11 +166,6 @@ export class AppRuntime {
     return this.bootstrap()
   }
 
-  setLeagueDir(dir: string): void {
-    this.current.database.setSetting('leagueDir', dir)
-    if (this.view === 'real') this.refreshDiscovery()
-  }
-
   deleteAccount(accountId: string): Bootstrap {
     const db = this.current.database
     db.deleteAccount(accountId)
@@ -265,7 +260,7 @@ export class AppRuntime {
       },
       onProgress: (progress) => {
         runId = progress.runId
-        const view = { runId: progress.runId, state: progress.state, discovered: progress.discovered, committed: progress.committed, skipped: progress.skipped, failed: progress.failed, accountId: progress.accountId }
+        const { unavailable: _unavailable, ...view } = progress
         for (const listener of this.listeners) listener(view)
       }
     }).then((value) => {
@@ -308,7 +303,7 @@ export class AppRuntime {
   }
 
   openLeague(): { ok: boolean; message: string } {
-    const dir = this.setting('leagueDir') || 'C:\\Riot Games\\League of Legends'
+    const dir = this.setting('leagueDir') || DEFAULT_LEAGUE_DIR
     const executable = path.join(dir, 'LeagueClient.exe')
     if (!fs.existsSync(executable)) return { ok: false, message: 'league-missing' }
     return { ok: true, message: executable }

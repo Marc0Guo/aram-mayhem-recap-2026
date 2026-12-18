@@ -139,6 +139,7 @@ describe('sync', () => {
     const games = Array.from({ length: 25 }, (_value, index) => ({ id: String(index), start: 1_000_000 - index }))
     let injected = false
     const calls: string[] = []
+    const readingProgress: Array<{ state: string; detailsQueued: number; detailsProcessed: number }> = []
     const result = await runSync({
       mode: 'backfill',
       adapter: testAdapter(),
@@ -161,9 +162,13 @@ describe('sync', () => {
       sleep: async () => undefined,
       random: () => 0,
       paceMs: 0,
-      budget: { maxCharged: 20, maxMs: 120_000 }
+      budget: { maxCharged: 20, maxMs: 120_000 },
+      onProgress: ({ state, detailsQueued, detailsProcessed }) => readingProgress.push({ state, detailsQueued, detailsProcessed })
     })
     expect(result.termination).toBe('budget_entries')
+    expect(readingProgress).toContainEqual({ state: 'fetching', detailsQueued: 20, detailsProcessed: 0 })
+    expect(readingProgress).toContainEqual({ state: 'committing', detailsQueued: 20, detailsProcessed: 10 })
+    expect(readingProgress.at(-1)).toEqual({ state: 'budget_entries', detailsQueued: 20, detailsProcessed: 20 })
     expect(db.readSyncState(saved.accountId)?.lastSuccessfulScan).toBeNull()
     const second = await runSync({
       mode: 'backfill',

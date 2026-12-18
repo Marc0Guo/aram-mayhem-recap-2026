@@ -185,11 +185,15 @@ export function Recap(props: {
             <div className="rune-grid">
               {dash.augments.rows.slice(0, 12).map((row) => {
                 const tile = icons?.augments[row.augmentId]
-                const icon = bundledAugments[`./assets/augments/${row.augmentId}.png`] ?? safeAsset(tile?.icon)
+                const colorIcon = (tile?.colored ? safeAsset(tile.icon) : null) ?? bundledAugments[`./assets/augments/${row.augmentId}.png`]
+                const icon = colorIcon ?? safeAsset(tile?.icon)
                 const name = augmentName(row.augmentId, shown(row.name, tile?.name))
                 return (
                   <button className={`rune augment-tile rarity-${rarityOf(row.augmentId)}`} type="button" key={row.augmentId} title={`${name} · ${rarityLabel(row.augmentId)}`} onClick={() => props.onAugment(row.augmentId)}>
-                    <span className="augment-art" aria-hidden="true">{icon ? <><img src={icon} alt="" /><span className="augment-prism" style={{ maskImage: `url("${icon}")`, WebkitMaskImage: `url("${icon}")` }} /></> : <span className="hex-placeholder">⬡</span>}</span>
+                    <span className="augment-art" aria-hidden="true">{icon ? <>
+                      <img src={icon} alt="" data-original-color={colorIcon ? '' : undefined} />
+                      {!colorIcon ? <span className="augment-prism" style={{ maskImage: `url("${icon}")`, WebkitMaskImage: `url("${icon}")` }} /> : null}
+                    </> : <span className="hex-placeholder">⬡</span>}</span>
                     <b className="augment-count">{row.count}</b><span className="augment-name">{name}</span>
                   </button>
                 )

@@ -22,9 +22,12 @@ export function installWebApi(): void {
     assetsStatus: () => call('/api/assets'),
     icons: (input) => call('/api/icons', input),
     exportPng: async () => ({ ok: false, error: { code: 'unsupported', message: '网页版直接看这一页。', retryable: false, correlationId: 'web' } }),
-    connectLeague: () => call('/api/connect'),
-    useDemo: () => call('/api/demo'),
-    useReal: () => call('/api/real'),
+    connectLeague: () => call('/api/connect', {}),
+    useDemo: () => call('/api/demo', {}),
+    useReal: () => call('/api/real', {}),
+    chooseLeagueFolder: document.documentElement.dataset.folderPicker === 'true'
+      ? () => call('/api/league-folder', {})
+      : undefined,
     openLeague: () => call('/api/open-league', {}),
     retryDiscovery: () => call('/api/discovery', {}),
     restoreDatabase: async () => ({ ok: false, error: { code: 'unsupported', message: 'unsupported', retryable: false, correlationId: 'web' } }),
@@ -32,7 +35,6 @@ export function installWebApi(): void {
     getSettings: () => call('/api/bootstrap'),
     updateSettings: (input) => call('/api/settings', input),
     deleteAccount: (input) => call('/api/delete', input),
-    chooseLeagueFolder: async () => ({ ok: true, data: { leagueDir: null } }),
     openLocation: (kind) => call('/api/location', { kind }),
     onSyncProgress: (callback) => {
       let after = 0
@@ -45,7 +47,11 @@ export function installWebApi(): void {
           const result = await call<{ events: SyncView[]; cursor: number }>(`/api/events?after=${after}`)
           if (!result.ok || stopped) return
           after = result.data.cursor
-          for (const event of result.data.events) callback(event)
+          const latest = new Map<string, SyncView>()
+          for (const event of result.data.events) latest.set(event.runId, event)
+          for (const event of result.data.events) {
+            if (latest.get(event.runId) === event) callback(event)
+          }
         } finally { inFlight = false }
       }
       const timer = window.setInterval(() => { void tick() }, 1000)

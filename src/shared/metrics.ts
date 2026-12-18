@@ -129,17 +129,22 @@ export function computeMetrics(rows: MetricRow[], query: MetricQuery): MetricsRe
 
   const usableAugments = filtered.filter((row) => row.augmentStatus === 'recorded' || row.augmentStatus === 'explicitNone')
   const unknownAugments = filtered.filter((row) => row.augmentStatus === 'unavailable' || row.augmentStatus === 'invalid')
-  const augmentCounts = new Map<string, number>()
+  const augmentCounts = new Map<string, { count: number; wins: number; losses: number }>()
   for (const row of usableAugments) {
     for (const id of new Set(row.augmentIds)) {
-      augmentCounts.set(id, (augmentCounts.get(id) ?? 0) + 1)
+      const tally = augmentCounts.get(id) ?? { count: 0, wins: 0, losses: 0 }
+      tally.count += 1
+      if (row.resultState === 'win') tally.wins += 1
+      if (row.resultState === 'loss') tally.losses += 1
+      augmentCounts.set(id, tally)
     }
   }
   const augmentRows: AugmentRow[] = [...augmentCounts.entries()]
-    .map(([augmentId, count]) => ({
+    .map(([augmentId, { count, wins, losses }]) => ({
       augmentId,
       count,
-      percent: usableAugments.length === 0 ? 0 : percent1(count, usableAugments.length)
+      percent: usableAugments.length === 0 ? 0 : percent1(count, usableAugments.length),
+      winRate: wins + losses > 0 ? percent1(wins, wins + losses) : null
     }))
     .sort((a, b) => b.count - a.count || a.augmentId.localeCompare(b.augmentId))
   const augmentCoverage: CoverageState =
@@ -216,7 +221,8 @@ export function computeMetrics(rows: MetricRow[], query: MetricQuery): MetricsRe
       ...metric(kdaValue, kdaRows.length, kdaExcluded, rateCoverage(kdaRows.length), kdaRows.length === 0 ? 'empty-denominator' : null),
       perfect,
       numerator: kdaRows.length === 0 ? null : numerator,
-      deaths: kdaRows.length === 0 ? null : sumDeaths
+      deaths: kdaRows.length === 0 ? null : sumDeaths,
+      totals: kdaRows.length === 0 ? null : { kills: sumKills, assists: sumAssists }
     },
     damagePerMin: metric(
       damagePerMin,

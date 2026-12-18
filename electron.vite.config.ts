@@ -20,6 +20,7 @@ export default defineConfig({
     resolve: { alias },
     plugins: [react()],
     build: {
+      assetsDir: 'app-assets',
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),

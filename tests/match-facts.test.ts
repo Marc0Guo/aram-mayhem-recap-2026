@@ -82,6 +82,6 @@ describe('match facts', () => {
       game('loss', [identity('1', 'aaaaaaaaaaaaaaaa', 'Self#NA1'), identity('2', 'bbbbbbbbbbbbbbbb', 'River#NA1')], [ally('1', 42), ally('2', 51)])
     ], 'zh-CN', '完美')
     expect(poster.playedWithPlayerCount).toBe(1)
-    expect(poster.playedWith).toEqual([{ playerKey: 'bbbbbbbbbbbbbbbb', playerId: 'River#NA1', championId: 22, profileIconId: null, games: 2, wins: 1 }])
+    expect(poster.playedWith).toEqual([{ playerKey: 'bbbbbbbbbbbbbbbb', playerId: 'River#NA1', championId: 22, profileIconId: null, games: 2, wins: 1, losses: 1 }])
   })
 })

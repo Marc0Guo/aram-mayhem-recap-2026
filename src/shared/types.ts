@@ -39,6 +39,7 @@ export interface KdaMetric extends Metric<number | null> {
   perfect: boolean
   numerator: number | null
   deaths: number | null
+  totals?: { kills: number; assists: number } | null
 }
 
 export interface WinRateMetric extends Metric<number | null> {
@@ -62,6 +63,7 @@ export interface AugmentRow {
   augmentId: string
   count: number
   percent: number
+  winRate?: number | null
 }
 
 export interface ItemRow {

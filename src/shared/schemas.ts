@@ -54,12 +54,15 @@ export const settingsSchema = z.object({
 })
 
 export const iconsSchema = z.object({
+  cacheOnly: z.boolean().optional(),
   profileIconIds: z.array(z.number().int().min(0).max(999999)).max(24).optional(),
   locale: z.enum(['zh-CN', 'en']),
   championIds: z.array(z.number().int().min(1).max(9999)).max(200),
   itemIds: z.array(z.number().int().min(1).max(9999999)).max(400),
   augmentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)).max(400)
 })
+
+export type IconInput = z.infer<typeof iconsSchema>
 
 export const deleteAccountSchema = z.object({
   accountId: z.string().min(4).max(80),

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell, Tray } from 'electron'
 import { z } from 'zod'
 import type { ApiResult } from '@shared/bridge'
 import type { ExportSnapshot } from '@shared/types'
@@ -11,6 +11,8 @@ import { pngSize, runExport } from './export/write'
 import { readPin } from './assets/cache'
 import { hardenWindow, rendererSecurity } from './security'
 import { AppRuntime } from './runtime'
+import { createHost } from '../web/host'
+import { launchWebServer } from '../web/packaged'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'wrapped-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
@@ -23,6 +25,36 @@ let runtime: AppRuntime | null = null
 let mainWindow: BrowserWindow | null = null
 let exportSnapshot: ExportSnapshot | null = null
 let quitting = false
+let browserServer: Awaited<ReturnType<typeof launchWebServer>> | null = null
+let tray: Tray | null = null
+
+async function openDashboardInBrowser() {
+  if (!browserServer || process.env.ARAM_WRAPPED_TEST_HOOKS === '1') return
+  try {
+    await shell.openExternal(browserServer.url)
+  } catch {
+    dialog.showErrorBox('aram-recap', browserServer.url)
+  }
+}
+
+async function startBrowserMode(active: AppRuntime) {
+  const iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'aram-recap.ico')
+    : path.join(app.getAppPath(), 'build', 'aram-recap.ico')
+  const host = await createHost(active, async () => {
+    const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+    return result.canceled ? null : result.filePaths[0] ?? null
+  })
+  browserServer = await launchWebServer(host, path.join(__dirname, '../renderer'), iconPath)
+  tray = new Tray(iconPath)
+  tray.setToolTip('aram-recap')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '打开网页 / Open dashboard', click: () => void openDashboardInBrowser() },
+    { label: '退出 / Quit', click: () => app.quit() }
+  ]))
+  tray.on('double-click', () => void openDashboardInBrowser())
+  await openDashboardInBrowser()
+}
 
 function correlationId(): string {
   return `c_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`
@@ -160,9 +192,7 @@ function registerIpc(): void {
   }))
   ipcMain.handle('dialog.leagueFolder', () => guard(async () => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
-    if (result.canceled || !result.filePaths[0]) return { leagueDir: null }
-    appRuntime.setLeagueDir(result.filePaths[0])
-    return { leagueDir: result.filePaths[0] }
+    return { leagueDir: result.canceled ? null : result.filePaths[0] ?? null }
   }))
   ipcMain.handle('shell.location', (_event, kind) => guard(async () => {
     const boot = appRuntime.bootstrap()
@@ -228,6 +258,10 @@ function registerIpc(): void {
 }
 
 app.on('second-instance', () => {
+  if (browserServer) {
+    void openDashboardInBrowser()
+    return
+  }
   if (!mainWindow) return
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.focus()
@@ -237,6 +271,10 @@ app.whenReady().then(async () => {
   if (!gotLock) return
   runtime = await AppRuntime.open()
   const active = runtime
+  if (app.isPackaged || process.argv.includes('--browser')) {
+    await startBrowserMode(active)
+    return
+  }
   protocol.handle('wrapped-asset', (request) => {
     const url = new URL(request.url)
     const relative = decodeURIComponent(url.pathname).replace(/^[/\\]+/, '')
@@ -251,18 +289,22 @@ app.whenReady().then(async () => {
     return new Response(bytes, { headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' } })
   })
   registerIpc()
+  await createWindow()
   const boot = active.bootstrap()
   if (boot.mode === 'real' && !boot.offline && !boot.schemaBlocked && boot.discovery.state === 'found') {
-    if (boot.activeAccountId) void active.startSync(boot.activeAccountId, 'launch').catch(() => undefined)
-    else await active.connectAndSync().catch(() => undefined)
+    void active.connectAndSync().catch(() => undefined)
   }
-  await createWindow()
+}).catch(() => {
+  dialog.showErrorBox('ARAM Mayhem Wrapped', '无法打开海斗回顾。请关闭应用后重试。\n\nCould not open ARAM Mayhem Wrapped. Close the app and try again.')
+  app.quit()
 })
 
 app.on('before-quit', (event) => {
   if (quitting || !runtime) return
   event.preventDefault()
   quitting = true
+  browserServer?.close()
+  tray?.destroy()
   void runtime.shutdown().finally(() => app.quit())
 })
 

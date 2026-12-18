@@ -8,20 +8,20 @@
 
 没关系，Riot 不做，我们自己做！
 
-不需要 Riot API Key，不需要上传战绩。打开英雄联盟客户端，一行命令启动。
+战绩保存在本机。双击 Windows 安装包即可打开应用。
 
 是五杀战神，还是移动提款机？是发牌员的天选之子，还是队友眼里的头号战犯？
 
 今年的海斗，你的数据会说话。
 
-[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square)](#一行启动)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square)](#一键安装)
 [![Local](https://img.shields.io/badge/Data-local--first-C8AA6E?style=flat-square)](#数据如何流动)
 [![MIT](https://img.shields.io/badge/License-MIT-8AC6A2?style=flat-square)](LICENSE)
 [![Bilingual](https://img.shields.io/badge/UI-中文%20%2F%20English-9C9BEB?style=flat-square)](README.md)
 
 [English](README.md) · **简体中文**
 
-[效果预览](#看看-poro-的这一年) · [一行启动](#一行启动) · [项目缘起](#为什么做这个项目) · [参与开发](#一起完善这个项目)
+[效果预览](#看看-poro-的这一年) · [一键安装](#一键安装) · [项目缘起](#为什么做这个项目) · [参与开发](#一起完善这个项目)
 
 </div>
 
@@ -56,28 +56,22 @@ Riot 的公开 Match-V5 API 不开放 ARAM Mayhem 的对局数据。关于 Mayhe
 
 
 
-## 一行启动
+## 一键安装
 
-**Windows x64 · 打开英雄联盟并登录 · 粘贴一行命令**
+**Windows 11 x64**
 
-按 **Win + R**，输入 `powershell` 并回车，然后粘贴：
+1. 从[项目发布页](https://github.com/Marc0Guo/aram-mayhem-recap-2026/releases)获取已发布的 Windows 安装包，或使用收到的 **ARAM Mayhem Wrapped-Setup-版本号.exe**。
+2. 双击安装包。安装程序会在桌面和开始菜单创建带魄罗图标的 **aram-recap** 快捷方式，并在默认浏览器打开仪表盘。之后双击同一个快捷方式即可。
+3. 先登录英雄联盟再打开应用，即可自动导入。点击 **年终总结**打开统计面板，或点击 **年度报告**查看互动回顾。如果应用已经打开，在 **数据导入**页点击 **连接英雄联盟**即可导入。
 
-```powershell
-& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Marc0Guo/aram-mayhem-recap-2026/main/scripts/start.ps1').Content))
-```
+运行环境已打包，无需输入命令或使用管理员权限。开发者可在源码目录运行 `npm run dist:win`，安装包会生成在 `release/`。
 
-启动器会下载便携运行环境与锁定版本的依赖，然后自动打开浏览器。无须预装 Git 或 Node，也无须管理员权限。使用期间保留终端，按 **Ctrl + C** 停止。
-
-
+如需关闭本地仪表盘，右键点击 Windows 通知区域里的 **aram-recap** 图标，选择 **退出**。
 
 <details>
 <summary><strong>已经下载源码？在本地启动</strong></summary>
 
-在项目目录打开 PowerShell：
-
-```powershell
-& ([scriptblock]::Create((Get-Content -LiteralPath .\scripts\start.ps1 -Raw))) -SourcePath (Get-Location).Path
-```
+解压 ZIP 后，双击 **Start Dashboard.cmd**。浏览器会自动打开，使用期间请保持启动窗口开启。首次启动需要联网下载依赖。
 
 脚本将便携版 Node 22.20.0 与 pnpm 10.18.2 安装到当前用户目录。Node 按 SHA-256 清单校验，pnpm 按 npm 注册表的 SHA-512 完整性值校验，不修改系统执行策略。
 
@@ -86,7 +80,7 @@ Riot 的公开 Match-V5 API 不开放 ARAM Mayhem 的对局数据。关于 Mayhe
 <details>
 <summary><strong>先看看效果？试试离线演示</strong></summary>
 
-在远程命令末尾加上 `-Demo`，或在源码目录执行：
+在首页、尚无数据的年终总结或年度报告页点击 **试用演示**，即可直接预览。要从源码启动浏览器版演示，可以运行：
 
 ```powershell
 & ([scriptblock]::Create((Get-Content -LiteralPath .\scripts\start.ps1 -Raw))) -SourcePath (Get-Location).Path -Demo
@@ -98,8 +92,8 @@ Riot 的公开 Match-V5 API 不开放 ARAM Mayhem 的对局数据。关于 Mayhe
 
 ## 生成你的专属回顾
 
-1. **连接客户端。** 登录英雄联盟；如安装位置不同，在设置中填写包含 `lockfile` 的游戏目录，保存后自动连接并导入。
-2. **回顾这一年。** 选择日期范围，切换简体中文或 English。打开仪表盘时会同步可获得的对局。
+1. **连接客户端。** 登录英雄联盟。如需指定安装位置，打开 **数据导入 → 客户端目录**，选择包含 `LeagueClient.exe` 的文件夹，然后点击 **保存并连接**。
+2. **回顾这一年。** 在 **年终总结**里筛选战绩，在 **年度报告**里上下滑动查看海斗故事。右上角 **设置**可切换语言。
 3. **保存与分享。** 开启匿名模式，输入 **Poro** 等昵称。好友 ID 显示为 **Poro's friends**。导出的 PNG 保留当前语言、筛选和匿名状态。
 
 ## 数据如何流动
@@ -112,8 +106,8 @@ Riot 的公开 Match-V5 API 不开放 ARAM Mayhem 的对局数据。关于 Mayhe
 | :--- | :--- |
 | **读取** | 对本地英雄联盟客户端发起只读请求，不需要 Riot API Key。 |
 | **存储** | `%LOCALAPPDATA%\AramMayhemWrapped\data\wrapped.sqlite`；演示数据单独保存在 `demo/`。 |
-| **访问** | 仅监听本机，默认 `http://127.0.0.1:4173`，被占用时尝试之后 9 个端口。 |
-| **更新** | 复用运行环境、依赖与已保存对局，无须常驻采集。 |
+| **访问** | 仪表盘仅监听本机，默认使用 `http://127.0.0.1:4173`。 |
+| **更新** | 双击新版安装包即可更新，战绩数据库会留在当前用户目录。 |
 | **匿名** | 修改页面与 PNG 的显示昵称，保留本地数据库、头像和统计。 |
 
 <details>
@@ -149,7 +143,7 @@ corepack pnpm build
 node scripts/native-smoke.cjs
 ```
 
-`pnpm demo` 启动离线演示，`node scripts/source-release.mjs` 生成干净源码 ZIP。浏览器版本不需要 Electron；可选的 Electron／e2e 开发需先执行 `node node_modules/electron/install.js`。
+`pnpm demo` 启动离线演示，`node scripts/source-release.mjs` 生成干净源码 ZIP。从源码启动网页不需要 Electron。构建 Windows 安装包或运行 Electron 端到端测试时需要 Electron。
 
 **用 AI Agent 开发？** 从 [AGENTS.md](AGENTS.md) 开始。[CLAUDE.md](CLAUDE.md) 与 [Cursor 规则](.cursor/rules/project.mdc) 指向相同的入门说明、架构、运行命令和数据边界。
 

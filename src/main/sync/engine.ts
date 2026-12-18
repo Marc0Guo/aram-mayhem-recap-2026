@@ -32,6 +32,8 @@ export interface SyncProgress {
   skipped: number
   failed: number
   unavailable: number
+  detailsQueued: number
+  detailsProcessed: number
   accountId: string
 }
 
@@ -154,7 +156,11 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
   const publish = (state: string) => {
     repo.updateRun(runId, { state, discovered, committed, skipped, failed })
     try {
-      options.onProgress?.({ runId, state, discovered, committed, skipped, failed, unavailable, accountId: account.accountId })
+      options.onProgress?.({
+        runId, state, discovered, committed, skipped, failed, unavailable,
+        detailsQueued: charged, detailsProcessed: committed + skipped + failed + unavailable,
+        accountId: account.accountId
+      })
     } catch {
       // A closed or reloading window must not abort a history walk.
     }

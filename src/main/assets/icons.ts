@@ -18,6 +18,7 @@ import { AssetCache } from './cache'
 export type { IconCatalog }
 
 export interface IconQuery {
+  cacheOnly?: boolean
   profileIconIds?: number[]
   locale: Locale
   championIds: number[]
@@ -31,6 +32,7 @@ const EMPTY: IconCatalog = { champions: {}, items: {}, augments: {} }
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 interface ChampionMeta {
+  title?: string
   key: string
   name: string
   file: string
@@ -46,6 +48,7 @@ interface AugmentMeta {
   rarity: 'silver' | 'gold' | 'prismatic' | 'unknown'
   name: string
   clientPath: string | null
+  coloredPath: string | null
 }
 
 interface Pin {
@@ -59,6 +62,7 @@ export async function resolveGameIcons(input: {
   downloads: boolean
   fetchImpl?: AssetFetch
 }): Promise<IconCatalog> {
+  const downloads = input.downloads && !input.query.cacheOnly
   const fetchImpl = input.fetchImpl ?? fetch
   const profileIconIds = [...new Set((input.query.profileIconIds ?? []).filter(id => Number.isInteger(id) && id >= 0))]
   const championIds = uniqueNumbers(input.query.championIds)
@@ -66,53 +70,65 @@ export async function resolveGameIcons(input: {
   const augmentIds = uniqueStrings(input.query.augmentIds)
   if (profileIconIds.length === 0 && championIds.length === 0 && itemIds.length === 0 && augmentIds.length === 0) return EMPTY
   fs.mkdirSync(input.directory, { recursive: true })
-  const pin = await loadPin(input.directory, input.downloads, fetchImpl)
+  const pin = await loadPin(input.directory, downloads, fetchImpl)
   if (!pin) return EMPTY
   const locale = input.query.locale
   const [champions, items, augments] = await Promise.all([
-    loadChampions(input.directory, pin, locale, input.downloads, fetchImpl),
-    loadItems(input.directory, pin, locale, input.downloads, fetchImpl),
-    loadAugments(input.directory, pin, locale, input.downloads, fetchImpl)
+    championIds.length ? loadChampions(input.directory, pin, locale, downloads, fetchImpl) : new Map<number, ChampionMeta>(),
+    itemIds.length ? loadItems(input.directory, pin, locale, downloads, fetchImpl) : new Map<number, ItemMeta>(),
+    augmentIds.length ? loadAugments(input.directory, pin, locale, downloads, fetchImpl) : new Map<number, AugmentMeta>()
   ])
   const cache = new AssetCache(input.directory)
   const catalog: IconCatalog = { champions: {}, items: {}, augments: {} }
+  if (input.query.cacheOnly && input.downloads) {
+    const pinFile = path.join(input.directory, 'meta', 'pin.json')
+    const pinStat = fs.statSync(pinFile, { throwIfNoEntry: false })
+    if (pinStat && Date.now() - pinStat.mtimeMs > WEEK) catalog.versionCheckDue = true
+  }
   await pool(championIds, 4, async (id) => {
     const meta = champions.get(id)
     if (!meta) return
-    const portrait = await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'champion-portrait', String(id)], championPortraitUrl(pin.communityDragon, id))
-      ?? await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'champion-square', String(id)], dataDragonImageUrl(pin.dataDragon, 'champion', meta.file))
-    const splash = await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'champion-splash', String(id)], dataDragonSplashUrl(meta.key))
-    catalog.champions[String(id)] = { name: meta.name, portrait: portrait ?? splash, splash, tags: meta.tags }
+    const portrait = await cachedImage(cache, input.directory, downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'champion-portrait', String(id)], championPortraitUrl(pin.communityDragon, id))
+      ?? await cachedImage(cache, input.directory, downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'champion-square', String(id)], dataDragonImageUrl(pin.dataDragon, 'champion', meta.file))
+    const splash = await cachedImage(cache, input.directory, downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'champion-splash', String(id)], dataDragonSplashUrl(meta.key))
+    catalog.champions[String(id)] = { name: meta.name, ...(meta.title ? { title: meta.title } : {}), portrait: portrait ?? splash, splash, tags: meta.tags }
   })
   await pool(itemIds, 4, async (id) => {
     const meta = items.get(id)
     if (!meta) return
-    const icon = await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'item', String(id)], dataDragonImageUrl(pin.dataDragon, 'item', meta.file))
+    const icon = await cachedImage(cache, input.directory, downloads, fetchImpl, ['ddragon', pin.dataDragon, 'shared', 'item', String(id)], dataDragonImageUrl(pin.dataDragon, 'item', meta.file))
     catalog.items[String(id)] = { name: meta.name, icon }
   })
   await pool(augmentIds, 4, async (id) => {
     const numeric = /^\d+$/.test(id) ? Number(id) : NaN
     const meta = Number.isInteger(numeric) ? augments.get(numeric) : undefined
     if (!meta) return
+    const large = meta.coloredPath ? communityDragonFromClientPath(pin.communityDragon, meta.coloredPath) : null
     const remote = meta.clientPath ? communityDragonFromClientPath(pin.communityDragon, meta.clientPath) : null
-    const icon = remote
-      ? await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'augment', id], remote)
+    const coloredIcon = large && large !== remote
+      ? await cachedImage(cache, input.directory, downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'augment-color', id], large)
       : null
-    catalog.augments[id] = { name: meta.name, icon, rarity: meta.rarity }
+    const icon = coloredIcon ?? (remote
+      ? await cachedImage(cache, input.directory, downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'augment', id], remote)
+      : null)
+    catalog.augments[id] = {
+      name: meta.name,
+      icon,
+      rarity: meta.rarity,
+      colored: coloredIcon !== null || (icon !== null && large !== null && large === remote)
+    }
   })
   if (profileIconIds.length) {
     catalog.profileIcons = {}
-    await pool(profileIconIds, 4, async (id) => { const icon = await cachedImage(cache, input.directory, input.downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'profile-icon', String(id)], `https://raw.communitydragon.org/${pin.communityDragon}/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`); catalog.profileIcons![String(id)] = icon })
+    await pool(profileIconIds, 4, async (id) => { const icon = await cachedImage(cache, input.directory, downloads, fetchImpl, ['cdragon', pin.communityDragon, 'shared', 'profile-icon', String(id)], `https://raw.communitydragon.org/${pin.communityDragon}/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`); catalog.profileIcons![String(id)] = icon })
   }
   return catalog
 }
 
 async function loadPin(directory: string, downloads: boolean, fetchImpl: AssetFetch): Promise<Pin | null> {
   const file = path.join(directory, 'meta', 'pin.json')
-  const cached = readFreshJson(file, WEEK)
-  const parsed = pinFrom(cached)
-  if (parsed) return parsed
-  if (!downloads) return null
+  const cached = pinFrom(readFreshJson(file, downloads ? WEEK : Infinity))
+  if (cached || !downloads) return cached
   try {
     const bytes = await downloadBytes('https://ddragon.leagueoflegends.com/api/versions.json', fetchImpl, 1024 * 1024, 'json')
     const version = firstVersion(JSON.parse(new TextDecoder().decode(bytes)) as unknown)
@@ -121,7 +137,7 @@ async function loadPin(directory: string, downloads: boolean, fetchImpl: AssetFe
     writeJson(file, pin)
     return pin
   } catch {
-    return null
+    return pinFrom(readFreshJson(file, Infinity))
   }
 }
 
@@ -234,7 +250,8 @@ function parseChampions(payload: unknown): Map<number, ChampionMeta> {
     const file = typeof image?.full === 'string' ? image.full : ''
     if (!Number.isInteger(numeric) || numeric < 1 || !/^[A-Za-z0-9]+$/.test(key) || !name || !/^[A-Za-z0-9_.-]+$/.test(file)) continue
     const tags = Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => tag === 'Tank' || tag === 'Fighter' || tag === 'Assassin' || tag === 'Mage' || tag === 'Marksman' || tag === 'Support') : []
-    map.set(numeric, { key, name, file, tags })
+    const title = typeof row.title === 'string' ? row.title.trim() : undefined
+    map.set(numeric, { key, name, title, file, tags })
   }
   return map
 }
@@ -264,7 +281,11 @@ function parseAugments(payload: unknown): Map<number, AugmentMeta> {
     if (!row || typeof row.id !== 'number' || !Number.isInteger(row.id) || row.id <= 0) continue
     const named = typeof row.nameTRA === 'string' && row.nameTRA.trim() ? row.nameTRA.trim() : String(row.id)
     const icon = typeof row.augmentSmallIconPath === 'string' ? row.augmentSmallIconPath : null
-    map.set(row.id, { rarity: row.rarity === 'kSilver' ? 'silver' : row.rarity === 'kGold' ? 'gold' : row.rarity === 'kPrismatic' ? 'prismatic' : 'unknown', name: named, clientPath: icon && icon.startsWith('/lol-game-data/assets/') ? icon : null })
+    const large = typeof row.augmentLargeIconPath === 'string' ? row.augmentLargeIconPath : null
+    map.set(row.id, {
+      rarity: row.rarity === 'kSilver' ? 'silver' : row.rarity === 'kGold' ? 'gold' : row.rarity === 'kPrismatic' ? 'prismatic' : 'unknown',
+      name: named, clientPath: icon, coloredPath: large
+    })
   }
   return map
 }

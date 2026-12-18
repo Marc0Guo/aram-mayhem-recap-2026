@@ -19,7 +19,7 @@
     "test:e2e": "electron-vite build && playwright test",
     "assets:verify": "node scripts/assets-verify.mjs",
     "build": "electron-vite build",
-    "dist:win": "electron-vite build && node scripts/with-pnpm.mjs electron-builder --win --x64",
+    "dist:win": "electron-vite build && node node_modules/electron/install.js && node scripts/with-pnpm.mjs electron-builder --win --x64 --publish never --config.electronDist=node_modules/electron/dist",
     "rebuild:node": "npm rebuild better-sqlite3",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "smoke:native": "electron scripts/native-smoke.cjs",

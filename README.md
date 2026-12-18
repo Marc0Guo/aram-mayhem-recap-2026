@@ -44,25 +44,20 @@ I wanted to remember my own games: unexpected pentakills, the champions I kept r
 
 ## Quick start
 
-**Windows x64 · Open League and sign in · Paste one command**
+**Windows 11 x64**
 
-Press **Win + R**, type `powershell`, press Enter, then paste:
+1. Get the **ARAM Mayhem Wrapped-Setup** executable from the [Releases page](https://github.com/Marc0Guo/aram-mayhem-recap-2026/releases) when a Windows build is available, or use the installer shared with you.
+2. Double-click the installer. It creates an **aram-recap** shortcut with the Poro icon on your desktop and in the Start menu, then opens the dashboard in your default browser. Use the same shortcut next time.
+3. Sign in to League of Legends before starting the app to import automatically. Open **Year-end summary** for the dashboard or **Year in review** for the interactive report. If League is opened later, use **Import data → Connect to League**.
 
-```powershell
-& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Marc0Guo/aram-mayhem-recap-2026/main/scripts/start.ps1').Content))
-```
+The installer bundles everything needed to run the app. Installation requires neither a terminal nor administrator rights. From a source checkout, `npm run dist:win` builds the installer locally in `release/`.
 
-The launcher downloads a portable runtime and locked dependencies, then opens your browser. No Git, global Node installation, or administrator rights required. Keep the terminal open; **Ctrl + C** stops the app.
-
+To stop the local dashboard, right-click the **aram-recap** system tray icon and select **Quit**.
 
 <details>
 <summary><strong>Already downloaded the source? Start locally</strong></summary>
 
-Open PowerShell in the project folder:
-
-```powershell
-& ([scriptblock]::Create((Get-Content -LiteralPath .\scripts\start.ps1 -Raw))) -SourcePath (Get-Location).Path
-```
+Extract the ZIP and double-click **Start Dashboard.cmd**. Keep its window open while using the dashboard in your browser. The first launch needs an internet connection to download dependencies.
 
 Portable Node 22.20.0 and pnpm 10.18.2 install under your user profile. Node downloads use SHA-256 verification; pnpm uses registry SHA-512 integrity. The script does not change system execution policy.
 
@@ -71,7 +66,7 @@ Portable Node 22.20.0 and pnpm 10.18.2 install under your user profile. Node dow
 <details>
 <summary><strong>Just exploring? Try offline demo mode</strong></summary>
 
-Append `-Demo` to the remote command, or run from the source folder:
+In the app, select **Try demo** from the home screen or an empty summary or report. To start the source browser version in demo mode, run:
 
 ```powershell
 & ([scriptblock]::Create((Get-Content -LiteralPath .\scripts\start.ps1 -Raw))) -SourcePath (Get-Location).Path -Demo
@@ -83,8 +78,8 @@ Demo mode uses synthetic games and separate storage. No League client required.
 
 ## Make it yours
 
-1. **Connect.** Log into League. If needed, enter the game directory containing `lockfile` in Settings and choose Save and connect.
-2. **Explore.** Choose a date range and switch between English and 简体中文. Opening the app triggers a sync of available games.
+1. **Connect.** Log into League. If needed, open **Import data → League directory**, select the folder containing `LeagueClient.exe` and choose **Save and connect**.
+2. **Explore.** Use **Year-end summary** for filters, stats and matches, or open **Year in review** for the swipe-through report. Change the language in **Settings**.
 3. **Share.** Enable anonymous mode and choose **Poro** or another name. Teammate IDs become **Poro's friends**. PNG export preserves the current language, filters, and anonymous labels.
 
 ## Under the hood
@@ -97,14 +92,14 @@ League client → local LCU → incremental sync → SQLite → browser recap �
 | :--- | :--- |
 | **Connection** | Read-only requests to the local League client; no Riot API key. |
 | **Storage** | `%LOCALAPPDATA%\AramMayhemWrapped\data\wrapped.sqlite`; demo data lives separately in `demo/`. |
-| **Browser** | Loopback only, starting at `http://127.0.0.1:4173`; tries the next nine ports if busy. |
-| **Updates** | Reuses the runtime, dependencies, and saved matches. No always-on collector. |
+| **Browser** | The dashboard listens on loopback only, using `http://127.0.0.1:4173` by default. |
+| **Updates** | Run the newer installer over the existing app. The match database stays in your user profile. |
 | **Display privacy** | Anonymous mode changes dashboard and PNG labels. The local database, avatars, and stats remain intact. |
 
 <details>
 <summary><strong>Connection & history questions</strong></summary>
 
-**League directory?** Defaults to `C:\Riot Games\League of Legends`. Save custom locations in Settings.
+**League directory?** Defaults to `C:\Riot Games\League of Legends`. Save a custom location on the **Import data** page.
 
 **Missing dates?** Available history depends on what LCU returns. Imported games are preserved, but recovery of every older match is not guaranteed. Open periodically to save newly available history.
 
